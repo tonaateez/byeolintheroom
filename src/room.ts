@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 export type ByeolMode = 'idle' | 'studying' | 'resting' | 'sleeping'
 export type WeatherKind = 'clear' | 'cloudy' | 'rain' | 'snow'
@@ -44,7 +45,7 @@ export class RoomScene {
   private scene = new THREE.Scene()
   private camera: THREE.PerspectiveCamera
   private raf = 0; private clock = new THREE.Clock()
-  private azimuth = 0.45; private targetAzimuth = 0.45; private radius = 11
+  private azimuth = 0.45; private targetAzimuth = 0.45; private radius = 9.6
   private walls: { group: THREE.Group; dir: THREE.Vector3; mats: THREE.Material[] }[] = []
   private byeol = new THREE.Group()
   private placeholder = new THREE.Group()
@@ -71,6 +72,13 @@ export class RoomScene {
   constructor(private canvas: HTMLCanvasElement, private opts: Opts) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.12
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    this.scene.environmentIntensity = 0.55
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100)
     this.buildRoom(); this.buildByeol(); this.tryLoadGlb()
@@ -355,7 +363,7 @@ export class RoomScene {
       const h = bb.max.y - bb.min.y || 1
       model.scale.setScalar(1.65 / h)
       model.position.y = -bb.min.y * (1.65 / h)
-      model.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true })
+      model.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; const mm = m.material as THREE.MeshStandardMaterial; if (mm && 'roughness' in mm) { mm.roughness = Math.max(mm.roughness, 0.55); mm.envMapIntensity = 0.7 } } })
       this.glb = new THREE.Group(); this.glb.add(model)
       this.placeholder.visible = false
       this.byeol.add(this.glb)
