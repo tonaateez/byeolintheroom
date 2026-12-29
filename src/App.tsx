@@ -33,6 +33,23 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem('byeol-timer') || 'null') ?? defaultTimer() } catch { return defaultTimer() }
   })
   const [lastResult, setLastResult] = useState<string>('')
+  const [sheet, setSheet] = useState<'' | 'study' | 'env'>('')
+  const [kb, setKb] = useState(false)
+  // iPhone: キーボード表示中は見えている範囲にアプリを合わせる
+  useEffect(() => {
+    const vv = window.visualViewport; if (!vv) return
+    const fit = () => {
+      const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')
+      const open = typing && window.innerHeight - vv.height > 120
+      setKb(open)
+      const root = document.documentElement.style
+      root.setProperty('--vvh', open ? `${vv.height}px` : '100dvh')
+      root.setProperty('--vvt', open ? `${vv.offsetTop}px` : '0px')
+    }
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit)
+    document.addEventListener('focusout', fit)
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); document.removeEventListener('focusout', fit) }
+  }, [])
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const bubbleRef = useRef<HTMLDivElement>(null)
   const roomRef = useRef<RoomScene | null>(null)
@@ -80,7 +97,7 @@ export default function App() {
         const el = bubbleRef.current, parent = canvasRef.current?.parentElement
         if (!el || !parent) return
         const cx = Math.max(84, Math.min(parent.clientWidth - 84, x))
-        const cy = Math.max(56, Math.min(parent.clientHeight - 90, y))
+        const cy = Math.max(72 + el.offsetHeight, Math.min(parent.clientHeight - 8, y))
         el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -100%)`
       },
         onStatus: (place, mode) => setStatus({ place, mode }),
@@ -103,6 +120,11 @@ export default function App() {
       setLoading(true)
       setTimeout(() => { setPage('room'); setLoading(false) }, 2000) // 星が流れるローディング
     } else setPage(p)
+  }
+
+  const startStudy = (subjectId: string) => {
+    setTimer({ ...timer, subjectId, phase: 'focus', accumulatedSec: 0, startedAt: Date.now() })
+    setSheet(''); setBubble('いっしょにがんばろ、なつみ')
   }
 
   // ---------- chat ----------
@@ -179,7 +201,7 @@ export default function App() {
   const timeLabel = new Date(now).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
 
   return (
-    <div className="app">
+    <div className={`app ${kb ? 'kb' : ''}`}>
       {loading && (
         <div className="loading"><div className="stars" /><div className="loading-text">びょるの部屋へ…</div></div>
       )}
@@ -190,33 +212,49 @@ export default function App() {
           <div className="room-canvas-wrap">
             <canvas ref={canvasRef} />
             <div ref={bubbleRef} className="bubble glass">{bubble}</div>
-            <header className="room-head glass">
+            <header className="room-head">
               <div><div className="date">{dateLabel}</div><div className="clock">{timeLabel}</div></div>
-              <div className="weather">{weather.label}{weather.temp !== undefined ? ` ${Math.round(weather.temp)}°` : ''}</div>
-            </header>
-            {timerRunning && (
-              <button className="timer-chip glass" onClick={() => goPage('timer')}>
-                {subjectName(timer.subjectId)} {timer.phase === 'break' ? '休憩中' : '集中中'} {fmtClock(elapsedSec)}
+              <button className="env-btn glass" onClick={() => setSheet('env')} aria-label="照明・時刻・天気を変える">
+                {weather.label}{weather.temp !== undefined ? ` ${Math.round(weather.temp)}°` : ''}
               </button>
-            )}
-            <div className="room-controls glass">
-              <label>照明<input type="range" min={0} max={1} step={0.05} value={light} onChange={e => setLight(+e.target.value)} /></label>
-              <select value={hourOverride ?? ''} onChange={e => setHourOverride(e.target.value === '' ? null : +e.target.value)}>
-                <option value="">時刻: 自動</option><option value={7}>朝</option><option value={12}>昼</option>
-                <option value={18}>夕方</option><option value={22}>夜</option>
-              </select>
-              <select value={weatherOverride ?? ''} onChange={e => setWeatherOverride((e.target.value || null) as WeatherKind | null)}>
-                <option value="">天気: 自動</option><option value="clear">晴れ</option><option value="cloudy">曇り</option>
-                <option value="rain">雨</option><option value="snow">雪</option>
-              </select>
-            </div>
-            <div className="room-talk glass">
-              <input value={chatInput} onChange={e => setChatInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && sendChat(chatInput)} placeholder="びょるに話しかけてみて" />
-              <button onClick={() => sendChat(chatInput)}>送る</button>
-            </div>
-            <div className="drag-hint">← 部屋を横にドラッグ →</div>
+            </header>
           </div>
+          <div className="dock">
+            {!kb && (elapsedSec > 0
+              ? <button className="study-btn" onClick={() => goPage('timer')}>
+                  {subjectName(timer.subjectId)} {!timerRunning ? '一時停止中' : timer.phase === 'break' ? '休憩中' : '集中中'} {fmtClock(elapsedSec)}
+                </button>
+              : <button className="study-btn" onClick={() => setSheet('study')}>勉強する</button>)}
+            <div className="room-talk">
+              <input value={chatInput} onChange={e => setChatInput(e.target.value)} enterKeyHint="send"
+                onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && sendChat(chatInput)} placeholder="びょるに話しかけてみて" />
+              <button onPointerDown={e => e.preventDefault()} onClick={() => sendChat(chatInput)}>送る</button>
+            </div>
+          </div>
+          {sheet && (
+            <div className="scrim" onClick={() => setSheet('')}>
+              <div className="sheet" onClick={e => e.stopPropagation()}>
+                {sheet === 'study' ? <>
+                  <h2>何を勉強する？</h2>
+                  <div className="chips">
+                    {state.subjects.map(sub => (
+                      <button key={sub.id} className="chip" onClick={() => startStudy(sub.id)}><i style={{ background: sub.color }} />{sub.name}</button>
+                    ))}
+                  </div>
+                  <p className="muted">選ぶとタイマーが始まるよ（{timer.mode === 'up' ? 'カウントアップ' : `${timer.mode === 'pomo' ? 'ポモドーロ' : 'カウントダウン'} ${timer.targetMin}分`}）</p>
+                </> : <>
+                  <h2>部屋の雰囲気</h2>
+                  <label>照明<input type="range" min={0} max={1} step={0.05} value={light} onChange={e => setLight(+e.target.value)} /></label>
+                  <label>時刻<select value={hourOverride ?? ''} onChange={e => setHourOverride(e.target.value === '' ? null : +e.target.value)}>
+                    <option value="">自動</option><option value={7}>朝</option><option value={12}>昼</option><option value={18}>夕方</option><option value={22}>夜</option>
+                  </select></label>
+                  <label>天気<select value={weatherOverride ?? ''} onChange={e => setWeatherOverride((e.target.value || null) as WeatherKind | null)}>
+                    <option value="">自動</option><option value="clear">晴れ</option><option value="cloudy">曇り</option><option value="rain">雨</option><option value="snow">雪</option>
+                  </select></label>
+                </>}
+              </div>
+            </div>
+          )}
         </main>
       )}
 
@@ -238,7 +276,7 @@ export default function App() {
               </div>
             )}
           </div>
-          <div className="row glass-bar">
+          <div className="row glass-bar chat-bar">
             <input value={chatInput} onChange={e => setChatInput(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && sendChat(chatInput)} placeholder="びょるに話しかけてみて" />
             <button className="pill" onClick={() => sendChat(chatInput)}>送る</button>
