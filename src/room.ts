@@ -45,7 +45,7 @@ export class RoomScene {
   private scene = new THREE.Scene()
   private camera: THREE.PerspectiveCamera
   private raf = 0; private clock = new THREE.Clock()
-  private azimuth = 0.45; private targetAzimuth = 0.45; private radius = 9.6
+  private azimuth = 0.45; private targetAzimuth = 0.45; private radius = 8.6
   private walls: { group: THREE.Group; dir: THREE.Vector3; mats: THREE.Material[] }[] = []
   private byeol = new THREE.Group()
   private placeholder = new THREE.Group()
@@ -349,7 +349,7 @@ export class RoomScene {
     this.headItems = { nightcap: cap, flowercrown: crown }
     this.byeol.add(p)
     this.byeol.position.copy(SPOTS.rug.pos)
-    this.byeol.scale.setScalar(0.82)
+    this.byeol.scale.setScalar(1.08)
     this.scene.add(this.byeol)
     this.opts.onStatus(SPOTS.rug.place, this.mode)
   }
@@ -443,7 +443,7 @@ export class RoomScene {
     this.mixer?.update(dt)
     this.renderer.render(this.scene, this.camera)
     // speech bubble follows byeol, clamped by the caller
-    const v = this.byeol.position.clone(); v.y += 1.95
+    const v = this.byeol.position.clone(); v.y += 2.45
     v.project(this.camera)
     const parent = this.canvas.parentElement!
     this.opts.onBubble((v.x * 0.5 + 0.5) * parent.clientWidth, (-v.y * 0.5 + 0.5) * parent.clientHeight)
